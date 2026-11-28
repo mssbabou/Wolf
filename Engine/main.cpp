@@ -163,6 +163,10 @@ int main() {
     float billboardTexW = 1.0f, billboardTexH = 1.0f;
     SDL_GetTextureSize(billboardTexture, &billboardTexW, &billboardTexH);
 
+    SDL_Texture* crosshairTexture = IMG_LoadTexture(renderer, "crosshair.png");
+    float crosshairTexW = 1.0f, crosshairTexH = 1.0f;
+    SDL_GetTextureSize(crosshairTexture, &crosshairTexW, &crosshairTexH);
+
     SDL_SetRenderVSync(renderer, 1);
 
     IMGUI_CHECKVERSION();
@@ -345,6 +349,14 @@ int main() {
             SDL_SetRenderDrawColor(renderer, 255, 255, 0, 255);
             SDL_RenderTexture(renderer, billboardTexture, NULL, &billrect);
         }
+
+        SDL_FRect crosshairRect;
+        crosshairRect.w = crosshairTexW;
+        crosshairRect.h = crosshairTexH;
+        crosshairRect.x = screenWidth / 2 - crosshairTexW / 2;
+        crosshairRect.y = screenHeight / 2 - crosshairTexH / 2;
+
+        SDL_RenderTexture(renderer, crosshairTexture, NULL, &crosshairRect);
 
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
         SDL_RenderPresent(renderer);
