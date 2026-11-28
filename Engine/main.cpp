@@ -160,6 +160,8 @@ int main() {
     SDL_SetTextureScaleMode(pixelBufferTex, SDL_SCALEMODE_NEAREST);
 
     SDL_Texture* billboardTexture = IMG_LoadTexture(renderer, "ye.png");
+    float billboardTexW = 1.0f, billboardTexH = 1.0f;
+    SDL_GetTextureSize(billboardTexture, &billboardTexW, &billboardTexH);
 
     SDL_SetRenderVSync(renderer, 1);
 
@@ -196,7 +198,7 @@ int main() {
     uint32_t* pixelBuffer = (uint32_t*)malloc(screenWidth * screenHeight * sizeof(uint32_t));
 
     Vec2 billboardPos = Vec2(6.5f, 8.0f);
-    float billboardWidth = 0.6f;
+    float billboardWidth = 0.3f;
 
     bool running = true;
     uint64_t t = 0;
@@ -328,15 +330,17 @@ int main() {
         if (depth > 0.01f) {
             const float focal = (screenWidth / 2.0f) / std::tan(degToRad(horizontalFOV) / 2.0f);
 
+            float unitPixels = focal / depth;
+            float billboardHeight = billboardWidth * (billboardTexH / billboardTexW);
+
             float screenX = (screenWidth / 2.0f) + (side / depth) * focal;
-            float screenY = (screenHeight / 2.0f);
-            float size = (billboardWidth / depth) * focal;
+            float floorY = (screenHeight / 2.0f) + 0.5f * unitPixels;
 
             SDL_FRect billrect;
-            billrect.x = screenX - size / 2;
-            billrect.y = screenY - size / 2;
-            billrect.w = size;
-            billrect.h = size;
+            billrect.w = billboardWidth * unitPixels;
+            billrect.h = billboardHeight * unitPixels;
+            billrect.x = screenX - billrect.w / 2;
+            billrect.y = floorY - billrect.h;
 
             SDL_SetRenderDrawColor(renderer, 255, 255, 0, 255);
             SDL_RenderTexture(renderer, billboardTexture, NULL, &billrect);
