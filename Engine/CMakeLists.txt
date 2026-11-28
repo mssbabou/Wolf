@@ -26,6 +26,27 @@ if (NOT SDL3_FOUND)
     FetchContent_MakeAvailable(SDL3)
 endif ()
 
+# SDL3_image, also static. Formats that need external libs (AVIF/TIFF/WebP/JXL) are off;
+# PNG/JPG go through SDL_image's built-in stb backend, so no libpng/libjpeg needed.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_VENDORED OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_TESTS OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_INSTALL OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
+set(SDLIMAGE_PNG_LIBPNG OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_TIF OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_WEBP OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_JXL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+        SDL3_image
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL_image.git
+        GIT_TAG release-3.4.8
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(SDL3_image)
+
 FetchContent_Declare(
         imgui
         URL https://github.com/ocornut/imgui/archive/refs/tags/v1.92.9b-docking.tar.gz
@@ -66,7 +87,7 @@ list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/(build|out|cmake-build-[^/]*|\\.vs|\\
 add_executable(Engine ${ENGINE_SOURCES})
 target_include_directories(Engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${stb_SOURCE_DIR})
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${ENGINE_SOURCES})
-target_link_libraries(Engine PRIVATE SDL3::SDL3-static imgui)
+target_link_libraries(Engine PRIVATE SDL3_image::SDL3_image SDL3::SDL3-static imgui)
 
 if (WIN32)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT Engine)

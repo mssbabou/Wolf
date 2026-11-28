@@ -3,6 +3,7 @@
 #include <array>
 
 #include <SDL3/SDL.h>
+#include <SDL3_image/SDL_image.h>
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -155,8 +156,10 @@ int main() {
         return 1;
     }
 
-    SDL_Texture* tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, screenWidth, screenHeight);
-    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+    SDL_Texture* pixelBufferTex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, screenWidth, screenHeight);
+    SDL_SetTextureScaleMode(pixelBufferTex, SDL_SCALEMODE_NEAREST);
+
+    SDL_Texture* billboardTexture = IMG_LoadTexture(renderer, "ye.png");
 
     SDL_SetRenderVSync(renderer, 1);
 
@@ -192,8 +195,8 @@ int main() {
 
     uint32_t* pixelBuffer = (uint32_t*)malloc(screenWidth * screenHeight * sizeof(uint32_t));
 
-    Vec2 billboardPos = Vec2(8.0f, 8.0f);
-    float billboardWidth = 1.0f;
+    Vec2 billboardPos = Vec2(6.5f, 8.0f);
+    float billboardWidth = 0.6f;
 
     bool running = true;
     uint64_t t = 0;
@@ -271,8 +274,8 @@ int main() {
             }
         }
 
-        SDL_UpdateTexture(tex, NULL, pixelBuffer, screenWidth * sizeof(uint32_t));
-        SDL_RenderTexture(renderer, tex, NULL, NULL);
+        SDL_UpdateTexture(pixelBufferTex, NULL, pixelBuffer, screenWidth * sizeof(uint32_t));
+        SDL_RenderTexture(renderer, pixelBufferTex, NULL, NULL);
 
         for (int x = 0; x < WORLD_WIDTH; x++) {
             for (int y = 0; y < WORLD_HEIGHT; y++) {
@@ -336,7 +339,7 @@ int main() {
             billrect.h = size;
 
             SDL_SetRenderDrawColor(renderer, 255, 255, 0, 255);
-            SDL_RenderRect(renderer, &billrect);
+            SDL_RenderTexture(renderer, billboardTexture, NULL, &billrect);
         }
 
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
