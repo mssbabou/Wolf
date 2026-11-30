@@ -98,8 +98,6 @@ static Vec2 ApplyFriction(Vec2 velocity, float friction, float stopSpeed, float 
     return velocity * (newSpeed / speed);
 }
 
-// A tile is one byte: top bit = wall or open, low 7 bits = texture index.
-// Walls use the texture on their faces, open tiles use it as their floor.
 namespace Tile {
     constexpr uint8_t WallBit = 0x80;
     constexpr uint8_t TexMask = 0x7F;
@@ -218,7 +216,7 @@ int main() {
     float moveSpeed = 1.0f;
     float turnSpeedDeg = 100.0f;
 
-    float horizontalFOV = 90.0f;
+    float horizontalFOV = 80.0f;
 
     Input input;
 
@@ -231,29 +229,36 @@ int main() {
 
     constexpr int horizonRow = screenHeight / 2;
 
+    float fogDensity = 0.3f;
+    auto distanceShade = [&](float d) { return std::exp(-d * fogDensity); };
+
     uint32_t* ceilingBuffer = (uint32_t*)malloc(horizonRow * screenWidth * sizeof(uint32_t));
-    std::vector<float> colDistScale(screenWidth);
-    {
+    std::vector<float> planeShade(horizonRow * screenWidth);
+    auto bakeShading = [&]() {
         float halfFovTan = std::tan(degToRad(horizontalFOV / 2));
         float focal = (screenWidth / 2.0f) / halfFovTan;
 
+        for (int k = 0; k < horizonRow; k++) {
+            float rowDist = (0.5f * focal) / (k + 0.5f);
+            for (int c = 0; c < screenWidth; c++) {
+                float screenX = 2.0f * (c + 0.5f) / screenWidth - 1.0f;
+                float dist = rowDist * std::sqrt(1.0f + (screenX * halfFovTan) * (screenX * halfFovTan));
+                planeShade[k * screenWidth + c] = distanceShade(dist);
+            }
+        }
+
         for (int y = 0; y < horizonRow; y++) {
-            float rowDist = (0.5f * focal) / (horizonRow - (y + 0.5f));
-            float shade = std::min(1.0f, 1.0f / rowDist);
-
-            uint8_t r = (uint8_t)(60 * shade);
-            uint8_t g = (uint8_t)(60 * shade);
-            uint8_t b = (uint8_t)(70 * shade);
-            uint32_t px = (r << 16) | (g << 8) | b;
-
-            std::fill(ceilingBuffer + y * screenWidth, ceilingBuffer + (y + 1) * screenWidth, px);
+            int k = horizonRow - 1 - y;
+            for (int c = 0; c < screenWidth; c++) {
+                float shade = planeShade[k * screenWidth + c];
+                uint8_t r = (uint8_t)(60 * shade);
+                uint8_t g = (uint8_t)(60 * shade);
+                uint8_t b = (uint8_t)(70 * shade);
+                ceilingBuffer[y * screenWidth + c] = (r << 16) | (g << 8) | b;
+            }
         }
-
-        for (int c = 0; c < screenWidth; c++) {
-            float screenX = 2.0f * (c + 0.5f) / screenWidth - 1.0f;
-            colDistScale[c] = std::sqrt(1.0f + (screenX * halfFovTan) * (screenX * halfFovTan));
-        }
-    }
+    };
+    bakeShading();
 
     Vec2 billboardPos = Vec2(6.5f, 8.0f);
     float billboardWidth = 0.3f;
@@ -298,6 +303,11 @@ int main() {
         ImGui::Text("%.1f FPS", io.Framerate);
         ImGui::End();
 
+        ImGui::Begin("Lighting");
+        if (ImGui::SliderFloat("Fog density", &fogDensity, 0.0f, 0.5f))
+            bakeShading();
+        ImGui::End();
+
         ImGui::Render();
         SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         SDL_SetRenderDrawColor(renderer, 30, 30, 36, 255);
@@ -317,12 +327,12 @@ int main() {
                 Vec2 step = right * (2.0f * halfFovTan / screenWidth) * rowDist;
                 Vec2 world = currentPos + rayLeft * rowDist + step * 0.5f;
                 uint32_t* row = pixelBuffer + y * screenWidth;
+                const float* shadeRow = planeShade.data() + (y - horizonRow) * screenWidth;
 
                 for (int c = 0; c < screenWidth; c++) {
                     int cx = (int)std::floor(world.x), cy = (int)std::floor(world.y);
                     const Texture& floorTex = textures[grid.inBounds(cx, cy) ? grid.tex(cx, cy) : 0];
-                    float shade = 1.0f / (rowDist * colDistScale[c]);
-                    row[c] = (floorTex.sample(world.x, world.y) * shade).packed();
+                    row[c] = (floorTex.sample(world.x, world.y) * shadeRow[c]).packed();
                     world += step;
                 }
             }
@@ -338,7 +348,7 @@ int main() {
                 float perpDist = hit->d * std::cos(degToRad(angle - currentRotation));
                 int sizePixels = static_cast<int>(focal / perpDist);
                 float sizePixelsFloat = static_cast<float>(sizePixels);
-                float distanceFalloff = 1 / hit->d;
+                float distanceFalloff = distanceShade(hit->d);
                 int start = (screenHeight - sizePixels) / 2;
                 int pBegin = std::max(0, -start);
                 int pEnd = std::min(sizePixels, screenHeight - start);
@@ -420,7 +430,8 @@ int main() {
             billrect.x = screenX - billrect.w / 2;
             billrect.y = floorY - billrect.h;
 
-            SDL_SetRenderDrawColor(renderer, 255, 255, 0, 255);
+            float shade = distanceShade(d.magnitude());
+            SDL_SetTextureColorModFloat(billboardTexture, shade, shade, shade);
             SDL_RenderTexture(renderer, billboardTexture, NULL, &billrect);
         }
 
