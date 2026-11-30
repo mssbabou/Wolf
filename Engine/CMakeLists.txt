@@ -84,10 +84,25 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/*.h
         ${CMAKE_CURRENT_SOURCE_DIR}/*.hpp)
 list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/(build|out|cmake-build-[^/]*|\\.vs|\\.idea)/")
-add_executable(Engine ${ENGINE_SOURCES})
+
+# Images get compiled into the binary, so there are no loose files to ship next to it
+include(cmake/EmbedAssets.cmake)
+file(GLOB ENGINE_ASSETS CONFIGURE_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/*.png
+        ${CMAKE_CURRENT_SOURCE_DIR}/*.jpg)
+embed_assets(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedAssets.cpp ${ENGINE_ASSETS})
+
+add_executable(Engine ${ENGINE_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedAssets.cpp)
 target_include_directories(Engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${stb_SOURCE_DIR})
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${ENGINE_SOURCES})
 target_link_libraries(Engine PRIVATE SDL3_image::SDL3_image SDL3::SDL3-static imgui)
+
+if (APPLE)
+    set_target_properties(Engine PROPERTIES
+            MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_BUNDLE_NAME Ulvesteen
+            MACOSX_BUNDLE_GUI_IDENTIFIER io.github.mssbabou.ulvesteen)
+endif ()
 
 if (WIN32)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT Engine)

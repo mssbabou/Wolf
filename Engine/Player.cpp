@@ -1,4 +1,5 @@
 #include "Player.h"
+#include "Grid.h"
 
 #include <algorithm>
 
@@ -29,7 +30,7 @@ static Vec2 ApplyFriction(Vec2 velocity, float friction, float stopSpeed, float 
     return velocity * (newSpeed / speed);
 }
 
-void Player::update(const Input& input, float dt) {
+void Player::update(const Input& input, const Grid& grid, float dt) {
     if (input.held(SDL_SCANCODE_RIGHT)) rotation += turnSpeedDeg * dt;
     if (input.held(SDL_SCANCODE_LEFT)) rotation -= turnSpeedDeg * dt;
 
@@ -42,5 +43,22 @@ void Player::update(const Input& input, float dt) {
 
     velocity = ApplyFriction(velocity, 6.0f, 1.0f, dt);
     velocity = Accelerate(velocity, wishDir, 2.0f, 10.0f, dt);
+
+    for (int i = 0; i < 2; i++) {
+        float moveLen = velocity.magnitude() * dt;
+        if (moveLen <= 0.0f) break;
+
+        Vec2 moveDir = velocity.normalized();
+        auto hit = raycastGrid(pos, moveDir, grid, (float)(grid.width + grid.height));
+        if (!hit) break;
+
+        Vec2 normal = hit->hitVerticalWall ? Vec2(moveDir.x > 0 ? -1.0f : 1.0f, 0.0f)
+                                           : Vec2(0.0f, moveDir.y > 0 ? -1.0f : 1.0f);
+
+        float into = -moveDir.dot(normal);
+        if ((hit->d - moveLen) * into >= radius) break;
+
+        velocity -= normal * velocity.dot(normal);
+    }
     pos += velocity * dt;
 }

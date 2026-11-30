@@ -7,6 +7,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include "Assets.h"
 #include "Billboard.h"
 #include "Grid.h"
 #include "Input.h"
@@ -37,6 +38,13 @@ static Grid makeTestGrid() {
     return grid;
 }
 
+struct Enemy {
+    uint32_t billboardIndex = 0;
+    uint8_t health = 5;
+    float walkSpeed = 0.7f;
+    float targetStopRadius = 1.0f;
+};
+
 int main() {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
@@ -53,7 +61,10 @@ int main() {
     SDL_Texture* pixelBufferTex = SDL_CreateTexture(sdlRenderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, screenWidth, screenHeight);
     SDL_SetTextureScaleMode(pixelBufferTex, SDL_SCALEMODE_NEAREST);
 
-    SDL_Texture* crosshairTexture = IMG_LoadTexture(sdlRenderer, "crosshair.png");
+    const Asset* crosshairAsset = findAsset("crosshair.png");
+    SDL_Texture* crosshairTexture = crosshairAsset
+        ? IMG_LoadTexture_IO(sdlRenderer, SDL_IOFromConstMem(crosshairAsset->data, crosshairAsset->size), true)
+        : nullptr;
     float crosshairTexW = 1.0f, crosshairTexH = 1.0f;
     SDL_GetTextureSize(crosshairTexture, &crosshairTexW, &crosshairTexH);
 
@@ -79,6 +90,9 @@ int main() {
         { Vec2(6.5f, 8.0f), 0.3f, 2 },
     };
 
+    Enemy enemy;
+    enemy.billboardIndex = 0;
+
     Player player;
     player.pos = Vec2(8.8f, 10.8f);
 
@@ -100,9 +114,15 @@ int main() {
         }
         input.update();
 
-        player.update(input, dt);
+        player.update(input, grid, dt);
 
-        billboards[0].pos.x += 0.1f * dt;
+        // Simple enemy logic
+        Billboard& billboard = billboards[enemy.billboardIndex];
+        Vec2 moveVec{ player.pos.x - billboard.pos.x, player.pos.y - billboard.pos.y };
+
+        if (moveVec.sqrMagnitude() > enemy.targetStopRadius * enemy.targetStopRadius) {
+            billboard.pos += moveVec.normalized() * enemy.walkSpeed * dt;
+        }
 
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();

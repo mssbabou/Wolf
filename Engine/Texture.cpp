@@ -1,4 +1,5 @@
 #include "Texture.h"
+#include "Assets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -39,8 +40,14 @@ static void targetSize(int w, int h, TextureKind kind, int& outW, int& outH) {
 }
 
 std::optional<Texture> Texture::load(const char* path, TextureKind kind) {
+    const Asset* asset = findAsset(path);
+    if (!asset) {
+        SDL_Log("Texture '%s' is not an embedded asset", path);
+        return std::nullopt;
+    }
+
     int w, h, channels;
-    unsigned char* data = stbi_load(path, &w, &h, &channels, 4);
+    unsigned char* data = stbi_load_from_memory(asset->data, static_cast<int>(asset->size), &w, &h, &channels, 4);
     if (!data) {
         SDL_Log("Failed to load texture '%s': %s", path, stbi_failure_reason());
         return std::nullopt;
