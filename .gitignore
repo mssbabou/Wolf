@@ -20,3 +20,6 @@ CMakeUserPresets.json
 *.ilk
 *.obj
 *.lib
+
+# Dear ImGui runtime state (window positions/docking), regenerated on every run
+imgui.ini

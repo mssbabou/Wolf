@@ -1,6 +1,8 @@
 #include <complex>
 #include <cmath>
 #include <array>
+#include <algorithm>
+#include <cstring>
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -96,11 +98,24 @@ static Vec2 ApplyFriction(Vec2 velocity, float friction, float stopSpeed, float 
     return velocity * (newSpeed / speed);
 }
 
+// A tile is one byte: top bit = wall or open, low 7 bits = texture index.
+// Walls use the texture on their faces, open tiles use it as their floor.
+namespace Tile {
+    constexpr uint8_t WallBit = 0x80;
+    constexpr uint8_t TexMask = 0x7F;
+
+    constexpr uint8_t wall(uint8_t tex) { return WallBit | (tex & TexMask); }
+    constexpr uint8_t open(uint8_t tex) { return tex & TexMask; }
+
+    constexpr bool    isWall(uint8_t t)   { return (t & WallBit) != 0; }
+    constexpr uint8_t texIndex(uint8_t t) { return t & TexMask; }
+}
+
 struct Grid {
     int width = 0, height = 0;
     std::vector<uint8_t> tiles;
 
-    Grid(int w, int h) : width(w), height(h), tiles(w* h, 0) {}
+    Grid(int w, int h) : width(w), height(h), tiles(w* h, Tile::open(0)) {}
 
     bool inBounds(int x, int y) const {
         return x >= 0 && y >= 0 && x < width && y < height;
@@ -109,7 +124,8 @@ struct Grid {
     uint8_t& at(int x, int y) { return tiles[y * width + x]; }
     uint8_t  at(int x, int y) const { return tiles[y * width + x]; }
 
-    bool filled(int x, int y) const { return at(x, y) != 0; }
+    bool    filled(int x, int y) const { return Tile::isWall(at(x, y)); }
+    uint8_t tex(int x, int y)    const { return Tile::texIndex(at(x, y)); }
 };
 
 struct GridHit { int cx, cy; float d; bool hitVerticalWall; float t; };
@@ -179,8 +195,20 @@ int main() {
     ImGui_ImplSDLRenderer3_Init(renderer);
 
     Grid grid(WORLD_WIDTH, WORLD_HEIGHT);
-    grid.at(7, 7) = 1;
-    grid.at(8, 7) = 2;
+    for (int x = 0; x < grid.width; x++) {
+        grid.at(x, 0) = Tile::wall(0);
+        grid.at(x, grid.height - 1) = Tile::wall(0);
+    }
+    for (int y = 0; y < grid.height; y++) {
+        grid.at(0, y) = Tile::wall(0);
+        grid.at(grid.width - 1, y) = Tile::wall(0);
+    }
+    grid.at(7, 7) = Tile::wall(0);
+    grid.at(8, 7) = Tile::wall(1);
+
+    for (int x = 6; x <= 9; x++)
+        for (int y = 9; y <= 12; y++)
+            grid.at(x, y) = Tile::open(1);
 
     Vec2 currentPos = Vec2(8.8f, 10.8f);
     Vec2 currentVelocity;
@@ -200,6 +228,32 @@ int main() {
     textures[1] = *Texture::load("gecko.jpg");
 
     uint32_t* pixelBuffer = (uint32_t*)malloc(screenWidth * screenHeight * sizeof(uint32_t));
+
+    constexpr int horizonRow = screenHeight / 2;
+
+    uint32_t* ceilingBuffer = (uint32_t*)malloc(horizonRow * screenWidth * sizeof(uint32_t));
+    std::vector<float> colDistScale(screenWidth);
+    {
+        float halfFovTan = std::tan(degToRad(horizontalFOV / 2));
+        float focal = (screenWidth / 2.0f) / halfFovTan;
+
+        for (int y = 0; y < horizonRow; y++) {
+            float rowDist = (0.5f * focal) / (horizonRow - (y + 0.5f));
+            float shade = std::min(1.0f, 1.0f / rowDist);
+
+            uint8_t r = (uint8_t)(60 * shade);
+            uint8_t g = (uint8_t)(60 * shade);
+            uint8_t b = (uint8_t)(70 * shade);
+            uint32_t px = (r << 16) | (g << 8) | b;
+
+            std::fill(ceilingBuffer + y * screenWidth, ceilingBuffer + (y + 1) * screenWidth, px);
+        }
+
+        for (int c = 0; c < screenWidth; c++) {
+            float screenX = 2.0f * (c + 0.5f) / screenWidth - 1.0f;
+            colDistScale[c] = std::sqrt(1.0f + (screenX * halfFovTan) * (screenX * halfFovTan));
+        }
+    }
 
     Vec2 billboardPos = Vec2(6.5f, 8.0f);
     float billboardWidth = 0.3f;
@@ -249,10 +303,30 @@ int main() {
         SDL_SetRenderDrawColor(renderer, 30, 30, 36, 255);
         SDL_RenderClear(renderer);
 
-        memset(pixelBuffer, 0, screenWidth * screenHeight * sizeof(uint32_t));
-        
+        memcpy(pixelBuffer, ceilingBuffer, horizonRow * screenWidth * sizeof(uint32_t));
+
         float halfFovTan = std::tan(degToRad(horizontalFOV / 2));
         float focal = (screenWidth / 2.0f) / halfFovTan;
+
+        {
+            Vec2 forward = currentDir; 
+            Vec2 right{ -forward.y, forward.x };
+            Vec2 rayLeft = forward - right * halfFovTan;
+            for (int y = horizonRow; y < screenHeight; y++) {
+                float rowDist = (0.5f * focal) / ((y + 0.5f) - horizonRow);
+                Vec2 step = right * (2.0f * halfFovTan / screenWidth) * rowDist;
+                Vec2 world = currentPos + rayLeft * rowDist + step * 0.5f;
+                uint32_t* row = pixelBuffer + y * screenWidth;
+
+                for (int c = 0; c < screenWidth; c++) {
+                    int cx = (int)std::floor(world.x), cy = (int)std::floor(world.y);
+                    const Texture& floorTex = textures[grid.inBounds(cx, cy) ? grid.tex(cx, cy) : 0];
+                    float shade = 1.0f / (rowDist * colDistScale[c]);
+                    row[c] = (floorTex.sample(world.x, world.y) * shade).packed();
+                    world += step;
+                }
+            }
+        }
         for (size_t c = 0; c < screenWidth; c++)
         {
             float screenX = 2.0f * (c + 0.5f) / screenWidth - 1.0f;
@@ -268,7 +342,7 @@ int main() {
                 int start = (screenHeight - sizePixels) / 2;
                 int pBegin = std::max(0, -start);
                 int pEnd = std::min(sizePixels, screenHeight - start);
-                Texture& texture = textures[grid.at(hit->cx, hit->cy) - 1];
+                Texture& texture = textures[grid.tex(hit->cx, hit->cy)];
 
                 for (int p = pBegin; p < pEnd; p++)
                 {
@@ -285,7 +359,7 @@ int main() {
 
         for (int x = 0; x < WORLD_WIDTH; x++) {
             for (int y = 0; y < WORLD_HEIGHT; y++) {
-                if (grid.at(x, y) != 0) {
+                if (grid.filled(x, y)) {
                     SDL_SetRenderDrawColor(renderer, 255, 100, 100, 255);
                 }
                 else {
