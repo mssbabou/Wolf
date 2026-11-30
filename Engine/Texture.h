@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -27,13 +29,30 @@ struct Color {
 
 constexpr Color operator*(float s, Color c) { return c * s; }
 
+enum class TextureKind {
+    Tile,
+    Sprite,
+};
+
+constexpr int MaxTextureSize = 256;
+
 struct Texture {
     int width = 0, height = 0;
+    int maskX = 0, maskY = 0;
     std::vector<Color> pixels;
 
-    static std::optional<Texture> load(const char* path);
+    static std::optional<Texture> load(const char* path, TextureKind kind);
 
     Color at(int x, int y) const { return pixels[y * width + x]; }
 
-    Color sample(float u, float v) const;
+    Color sample(float u, float v) const {
+        int x = static_cast<int>(std::floor(u * width)) & maskX;
+        int y = static_cast<int>(std::floor(v * height)) & maskY;
+        return pixels[y * width + x];
+    }
+
+    Color sampleClamped(float u, float v) const;
 };
+
+constexpr int MaxTextures = 16;
+using TextureArray = std::array<Texture, MaxTextures>;
