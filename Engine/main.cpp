@@ -129,6 +129,12 @@ struct Grid {
 struct GridHit { int cx, cy; float d; bool hitVerticalWall; float t; };
 struct BillboardHit { int i; float d; float t; };
 
+struct Billboard {
+    Vec2 pos;
+    float width;
+    int tex;
+};
+
 std::optional<GridHit> raycastGrid(Vec2 origin, Vec2 direction, const Grid& g, float maxDist) {
     int cx = (int)std::floor(origin.x), cy = (int)std::floor(origin.y);
     int stepX = direction.x > 0 ? 1 : -1;
@@ -173,10 +179,6 @@ int main() {
     SDL_Texture* pixelBufferTex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, screenWidth, screenHeight);
     SDL_SetTextureScaleMode(pixelBufferTex, SDL_SCALEMODE_NEAREST);
 
-    SDL_Texture* billboardTexture = IMG_LoadTexture(renderer, "ye.png");
-    float billboardTexW = 1.0f, billboardTexH = 1.0f;
-    SDL_GetTextureSize(billboardTexture, &billboardTexW, &billboardTexH);
-
     SDL_Texture* crosshairTexture = IMG_LoadTexture(renderer, "crosshair.png");
     float crosshairTexW = 1.0f, crosshairTexH = 1.0f;
     SDL_GetTextureSize(crosshairTexture, &crosshairTexW, &crosshairTexH);
@@ -220,10 +222,11 @@ int main() {
 
     Input input;
 
-    Texture textures[16];
+    std::array<Texture, 16> textures;
 
     textures[0] = *Texture::load("basalt.jpg");
     textures[1] = *Texture::load("gecko.jpg");
+    textures[2] = *Texture::load("ye.png");
 
     uint32_t* pixelBuffer = (uint32_t*)malloc(screenWidth * screenHeight * sizeof(uint32_t));
 
@@ -260,8 +263,11 @@ int main() {
     };
     bakeShading();
 
-    Vec2 billboardPos = Vec2(6.5f, 8.0f);
-    float billboardWidth = 0.3f;
+    std::vector<Billboard> billboards = {
+        { Vec2(6.5f, 8.0f), 0.3f, 2 },
+    };
+
+    std::array<float, screenWidth> zBuffer;
 
     bool running = true;
     uint64_t t = 0;
@@ -337,6 +343,8 @@ int main() {
                 }
             }
         }
+        std::fill(zBuffer.begin(), zBuffer.end(), INFINITY);
+
         for (size_t c = 0; c < screenWidth; c++)
         {
             float screenX = 2.0f * (c + 0.5f) / screenWidth - 1.0f;
@@ -346,6 +354,7 @@ int main() {
             if (auto hit = raycastGrid(currentPos, direction, grid, 50.0f))
             {
                 float perpDist = hit->d * std::cos(degToRad(angle - currentRotation));
+                zBuffer[c] = perpDist;
                 int sizePixels = static_cast<int>(focal / perpDist);
                 float sizePixelsFloat = static_cast<float>(sizePixels);
                 float distanceFalloff = distanceShade(hit->d);
@@ -360,6 +369,53 @@ int main() {
                     Vec2 texel{ hit->t, static_cast<float>(p) / sizePixelsFloat };
                     Color textureColorSample = texture.sample(texel.x, texel.y) * distanceFalloff;
                     pixelBuffer[y * screenWidth + c] = textureColorSample.packed();
+                }
+            }
+        }
+
+        {
+            Vec2 forward = currentDir;
+            Vec2 right{ -forward.y, forward.x };
+
+            struct VisibleBillboard { const Billboard* b; float depth; float side; float dist; };
+            std::vector<VisibleBillboard> visible;
+            for (const Billboard& b : billboards) {
+                Vec2 d = b.pos - currentPos;
+                float depth = d.dot(forward);
+                if (depth > 0.01f)
+                    visible.push_back({ &b, depth, d.dot(right), d.magnitude() });
+            }
+            std::sort(visible.begin(), visible.end(),
+                [](const VisibleBillboard& a, const VisibleBillboard& b) { return a.depth > b.depth; });
+
+            for (const VisibleBillboard& vb : visible) {
+                const Texture& tex = textures[vb.b->tex];
+                float unitPixels = focal / vb.depth;
+                float wPix = vb.b->width * unitPixels;
+                float hPix = wPix * (static_cast<float>(tex.height) / tex.width);
+                float centerX = (screenWidth / 2.0f) + (vb.side / vb.depth) * focal;
+                float floorY = horizonRow + 0.5f * unitPixels;
+                float left = centerX - wPix / 2;
+                float top = floorY - hPix;
+                float shade = distanceShade(vb.dist);
+
+                int c0 = std::max(0, (int)std::floor(left));
+                int c1 = std::min(screenWidth, (int)std::ceil(left + wPix));
+                int y0 = std::max(0, (int)std::floor(top));
+                int y1 = std::min(screenHeight, (int)std::ceil(top + hPix));
+
+                for (int c = c0; c < c1; c++) {
+                    if (vb.depth >= zBuffer[c]) continue;
+                    float u = (c + 0.5f - left) / wPix;
+                    if (u < 0.0f || u >= 1.0f) continue;
+
+                    for (int y = y0; y < y1; y++) {
+                        float v = (y + 0.5f - top) / hPix;
+                        if (v < 0.0f || v >= 1.0f) continue;
+                        Color col = tex.sample(u, v);
+                        if (col.a < 128) continue;
+                        pixelBuffer[y * screenWidth + c] = (col * shade).packed();
+                    }
                 }
             }
         }
@@ -403,36 +459,6 @@ int main() {
             tilrect.h = 8;
             float a = hit->d;
             SDL_RenderRect(renderer, &tilrect);
-        }
-
-        float r = degToRad(currentRotation);
-
-        Vec2 forward{ std::sin(r), -std::cos(r) };
-        Vec2 right{ std::cos(r),  std::sin(r) };
-
-        Vec2 d{ billboardPos.x - currentPos.x, billboardPos.y - currentPos.y };
-
-        float depth = d.x * forward.x + d.y * forward.y;
-        float side = d.x * right.x + d.y * right.y;
-
-        if (depth > 0.01f) {
-            const float focal = (screenWidth / 2.0f) / std::tan(degToRad(horizontalFOV) / 2.0f);
-
-            float unitPixels = focal / depth;
-            float billboardHeight = billboardWidth * (billboardTexH / billboardTexW);
-
-            float screenX = (screenWidth / 2.0f) + (side / depth) * focal;
-            float floorY = (screenHeight / 2.0f) + 0.5f * unitPixels;
-
-            SDL_FRect billrect;
-            billrect.w = billboardWidth * unitPixels;
-            billrect.h = billboardHeight * unitPixels;
-            billrect.x = screenX - billrect.w / 2;
-            billrect.y = floorY - billrect.h;
-
-            float shade = distanceShade(d.magnitude());
-            SDL_SetTextureColorModFloat(billboardTexture, shade, shade, shade);
-            SDL_RenderTexture(renderer, billboardTexture, NULL, &billrect);
         }
 
         SDL_FRect crosshairRect;
