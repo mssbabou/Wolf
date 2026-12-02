@@ -137,6 +137,10 @@ int main() {
             renderer.bakeShading();
         ImGui::End();
 
+        ImGui::Begin("Camera");
+        ImGui::SliderFloat("FOV", &renderer.horizontalFOV, 70.0f, 120.0f);
+        ImGui::End();
+
         ImGui::Render();
         SDL_SetRenderScale(sdlRenderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         SDL_SetRenderDrawColor(sdlRenderer, 30, 30, 36, 255);
