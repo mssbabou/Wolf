@@ -42,6 +42,7 @@ struct Texture {
     std::vector<Color> pixels;
 
     static std::optional<Texture> load(const char* path, TextureKind kind);
+    static std::optional<Texture> loadFile(const char* path, TextureKind kind);
 
     Color at(int x, int y) const { return pixels[y * width + x]; }
 
@@ -55,4 +56,4 @@ struct Texture {
 };
 
 constexpr int MaxTextures = 16;
-using TextureArray = std::array<Texture, MaxTextures>;
+using TextureArray = std::vector<Texture>;

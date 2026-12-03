@@ -73,13 +73,17 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(stb)
 
-# ---------- Engine ----------
-# Pick up every source file automatically (re-checked on every build)
-file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
-        ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/*.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/*.hpp)
-list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/(build|out|cmake-build-[^/]*|\\.vs|\\.idea)/")
+# Pick up every source file in a folder automatically (re-checked on every build)
+function(glob_sources out_var dir)
+    file(GLOB_RECURSE sources CONFIGURE_DEPENDS
+            ${dir}/*.cpp
+            ${dir}/*.h
+            ${dir}/*.hpp)
+    set(${out_var} ${sources} PARENT_SCOPE)
+endfunction()
+
+# ---------- Core (shared by Game and Editor) ----------
+glob_sources(CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Core)
 
 # Images get compiled into the binary, so there are no loose files to ship next to it
 include(cmake/EmbedAssets.cmake)
@@ -88,21 +92,39 @@ file(GLOB ENGINE_ASSETS CONFIGURE_DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/*.jpg)
 embed_assets(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedAssets.cpp ${ENGINE_ASSETS})
 
-add_executable(Engine ${ENGINE_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedAssets.cpp)
-target_include_directories(Engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${stb_SOURCE_DIR})
-source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${ENGINE_SOURCES})
-target_link_libraries(Engine PRIVATE SDL3_image::SDL3_image SDL3::SDL3-static imgui)
+add_library(Core STATIC ${CORE_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedAssets.cpp)
+target_include_directories(Core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Core)
+target_include_directories(Core PRIVATE ${stb_SOURCE_DIR})
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/Core FILES ${CORE_SOURCES})
+target_link_libraries(Core PUBLIC SDL3_image::SDL3_image SDL3::SDL3-static)
+
+# ---------- Game ----------
+glob_sources(GAME_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Game)
+add_executable(Game ${GAME_SOURCES})
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/Game FILES ${GAME_SOURCES})
+target_link_libraries(Game PRIVATE Core)
+
+# ---------- Editor ----------
+glob_sources(EDITOR_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Editor)
+add_executable(Editor ${EDITOR_SOURCES})
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/Editor FILES ${EDITOR_SOURCES})
+target_link_libraries(Editor PRIVATE Core imgui)
 
 if (APPLE)
-    set_target_properties(Engine PROPERTIES
+    set_target_properties(Game PROPERTIES
             MACOSX_BUNDLE TRUE
             MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in
             MACOSX_BUNDLE_BUNDLE_NAME Ulvesteen
             MACOSX_BUNDLE_GUI_IDENTIFIER io.github.mssbabou.ulvesteen)
+    set_target_properties(Editor PROPERTIES
+            MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in
+            MACOSX_BUNDLE_BUNDLE_NAME "Ulvesteen Editor"
+            MACOSX_BUNDLE_GUI_IDENTIFIER io.github.mssbabou.ulvesteen.editor)
 endif ()
 
 if (WIN32)
-    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT Engine)
-    # Run from the source folder in VS so relative paths like "basalt.jpg" resolve next to main.cpp
-    set_property(TARGET Engine PROPERTY VS_DEBUGGER_WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT Game)
+    # Run from the source folder in VS so relative paths resolve next to the assets
+    set_property(TARGET Game Editor PROPERTY VS_DEBUGGER_WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif ()

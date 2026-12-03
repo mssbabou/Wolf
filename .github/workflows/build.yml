@@ -18,13 +18,13 @@ jobs:
         run: cmake -S Engine -B Engine/build -A x64 -DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON
 
       - name: Build
-        run: cmake --build Engine/build --config Release --target Engine --parallel
+        run: cmake --build Engine/build --config Release --target Game --parallel
 
       - name: Package
         shell: bash
         run: |
           mkdir dist
-          cp Engine/build/Release/Engine.exe dist/Ulvesteen.exe
+          cp Engine/build/Release/Game.exe dist/Ulvesteen.exe
 
       - uses: actions/upload-artifact@v4
         with:
@@ -46,13 +46,13 @@ jobs:
           -DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON
 
       - name: Build
-        run: cmake --build Engine/build --target Engine --parallel
+        run: cmake --build Engine/build --target Game --parallel
 
       # A .app is a folder, so it has to ship zipped. ditto keeps the bundle intact.
       - name: Package
         run: |
           mkdir dist
-          mv Engine/build/Engine.app dist/Ulvesteen.app
+          mv Engine/build/Game.app dist/Ulvesteen.app
           codesign --force --deep --sign - dist/Ulvesteen.app
           cd dist && ditto -c -k --keepParent Ulvesteen.app Ulvesteen-macOS.zip
 

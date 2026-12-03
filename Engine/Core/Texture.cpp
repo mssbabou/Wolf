@@ -3,7 +3,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_log.h>
+#include <SDL3/SDL_stdinc.h>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -39,15 +42,32 @@ static void targetSize(int w, int h, TextureKind kind, int& outW, int& outH) {
     outH = std::max(1, static_cast<int>(std::round(h * scale)));
 }
 
+static std::optional<Texture> decode(const unsigned char* bytes, size_t size, const char* path, TextureKind kind);
+
 std::optional<Texture> Texture::load(const char* path, TextureKind kind) {
     const Asset* asset = findAsset(path);
     if (!asset) {
         SDL_Log("Texture '%s' is not an embedded asset", path);
         return std::nullopt;
     }
+    return decode(asset->data, asset->size, path, kind);
+}
 
+std::optional<Texture> Texture::loadFile(const char* path, TextureKind kind) {
+    size_t size = 0;
+    void* bytes = SDL_LoadFile(path, &size);
+    if (!bytes) {
+        SDL_Log("Failed to read '%s': %s", path, SDL_GetError());
+        return std::nullopt;
+    }
+    auto tex = decode(static_cast<const unsigned char*>(bytes), size, path, kind);
+    SDL_free(bytes);
+    return tex;
+}
+
+static std::optional<Texture> decode(const unsigned char* bytes, size_t size, const char* path, TextureKind kind) {
     int w, h, channels;
-    unsigned char* data = stbi_load_from_memory(asset->data, static_cast<int>(asset->size), &w, &h, &channels, 4);
+    unsigned char* data = stbi_load_from_memory(bytes, static_cast<int>(size), &w, &h, &channels, 4);
     if (!data) {
         SDL_Log("Failed to load texture '%s': %s", path, stbi_failure_reason());
         return std::nullopt;

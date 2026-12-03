@@ -27,15 +27,13 @@ void Renderer::bakeShading() {
         int k = horizonRow - 1 - y;
         for (int c = 0; c < screenWidth; c++) {
             float shade = planeShade[k * screenWidth + c];
-            uint8_t r = (uint8_t)(60 * shade);
-            uint8_t g = (uint8_t)(60 * shade);
-            uint8_t b = (uint8_t)(70 * shade);
-            ceilingBuffer[y * screenWidth + c] = (r << 16) | (g << 8) | b;
+            ceilingBuffer[y * screenWidth + c] = applyFog(Color{ 60, 60, 70 }, shade).packed();
         }
     }
 }
 
-void Renderer::render(const Player& player, const Grid& grid, const std::vector<Billboard>& billboards, const TextureArray& textures) {
+void Renderer::render(const Player& player, const Grid& grid, const std::vector<Billboard>& billboards,
+                      const TextureArray& textures, const std::vector<Texture>& sprites) {
     View view;
     view.pos = player.pos;
     view.rotation = player.rotation;
@@ -48,7 +46,7 @@ void Renderer::render(const Player& player, const Grid& grid, const std::vector<
 
     drawFloor(view, grid, textures);
     drawWalls(view, grid, textures);
-    drawBillboards(view, billboards, textures);
+    drawBillboards(view, billboards, sprites);
 }
 
 void Renderer::drawFloor(const View& view, const Grid& grid, const TextureArray& textures) {
@@ -64,7 +62,7 @@ void Renderer::drawFloor(const View& view, const Grid& grid, const TextureArray&
         for (int c = 0; c < screenWidth; c++) {
             int cx = (int)std::floor(world.x), cy = (int)std::floor(world.y);
             const Texture& floorTex = textures[grid.inBounds(cx, cy) ? grid.tex(cx, cy) : 0];
-            row[c] = (floorTex.sample(world.x, world.y) * shadeRow[c]).packed();
+            row[c] = applyFog(floorTex.sample(world.x, world.y), shadeRow[c]).packed();
             world += step;
         }
     }
@@ -94,13 +92,13 @@ void Renderer::drawWalls(const View& view, const Grid& grid, const TextureArray&
         for (int p = pBegin; p < pEnd; p++) {
             int y = start + p;
             Vec2 texel{ hit->t, static_cast<float>(p) / sizePixelsFloat };
-            Color textureColorSample = texture.sample(texel.x, texel.y) * distanceFalloff;
+            Color textureColorSample = applyFog(texture.sample(texel.x, texel.y), distanceFalloff);
             pixelBuffer[y * screenWidth + c] = textureColorSample.packed();
         }
     }
 }
 
-void Renderer::drawBillboards(const View& view, const std::vector<Billboard>& billboards, const TextureArray& textures) {
+void Renderer::drawBillboards(const View& view, const std::vector<Billboard>& billboards, const std::vector<Texture>& sprites) {
     struct VisibleBillboard { const Billboard* b; float depth; float side; float dist; };
     std::vector<VisibleBillboard> visible;
     for (const Billboard& b : billboards) {
@@ -113,7 +111,7 @@ void Renderer::drawBillboards(const View& view, const std::vector<Billboard>& bi
         [](const VisibleBillboard& a, const VisibleBillboard& b) { return a.depth > b.depth; });
 
     for (const VisibleBillboard& vb : visible) {
-        const Texture& tex = textures[vb.b->tex];
+        const Texture& tex = sprites[vb.b->sprite];
         float unitPixels = view.focal / vb.depth;
         float wPix = vb.b->width * unitPixels;
         float hPix = wPix * (static_cast<float>(tex.height) / tex.width);
@@ -138,7 +136,7 @@ void Renderer::drawBillboards(const View& view, const std::vector<Billboard>& bi
                 if (v < 0.0f || v >= 1.0f) continue;
                 Color col = tex.sampleClamped(u, v);
                 if (col.a < 128) continue;
-                pixelBuffer[y * screenWidth + c] = (col * shade).packed();
+                pixelBuffer[y * screenWidth + c] = applyFog(col, shade).packed();
             }
         }
     }

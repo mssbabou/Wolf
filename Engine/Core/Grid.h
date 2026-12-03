@@ -31,6 +31,15 @@ struct Grid {
 
     bool    filled(int x, int y) const { return Tile::isWall(at(x, y)); }
     uint8_t tex(int x, int y)    const { return Tile::texIndex(at(x, y)); }
+
+    void removeTexture(uint8_t index) {
+        for (uint8_t& t : tiles) {
+            uint8_t tex = Tile::texIndex(t);
+            if (tex == index) tex = 0;
+            else if (tex > index) tex--;
+            t = (t & Tile::WallBit) | tex;
+        }
+    }
 };
 
 struct GridHit { int cx, cy; float d; bool hitVerticalWall; float t; };

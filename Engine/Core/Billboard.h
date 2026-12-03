@@ -4,5 +4,5 @@
 struct Billboard {
     Vec2 pos;
     float width;
-    int tex;
+    int sprite;
 };
