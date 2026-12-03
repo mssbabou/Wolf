@@ -2,6 +2,7 @@
 #include "Grid.h"
 
 #include <algorithm>
+#include <cmath>
 
 static Vec2 WishDir(Vec2 input, Vec2 forward) {
     forward = forward.normalized();
@@ -44,21 +45,35 @@ void Player::update(const Input& input, const Grid& grid, float dt) {
     velocity = ApplyFriction(velocity, 6.0f, 1.0f, dt);
     velocity = Accelerate(velocity, wishDir, 2.0f, 10.0f, dt);
 
-    for (int i = 0; i < 2; i++) {
-        float moveLen = velocity.magnitude() * dt;
-        if (moveLen <= 0.0f) break;
-
-        Vec2 moveDir = velocity.normalized();
-        auto hit = raycastGrid(pos, moveDir, grid, (float)(grid.width + grid.height));
-        if (!hit) break;
-
-        Vec2 normal = hit->hitVerticalWall ? Vec2(moveDir.x > 0 ? -1.0f : 1.0f, 0.0f)
-                                           : Vec2(0.0f, moveDir.y > 0 ? -1.0f : 1.0f);
-
-        float into = -moveDir.dot(normal);
-        if ((hit->d - moveLen) * into >= radius) break;
-
-        velocity -= normal * velocity.dot(normal);
+    Vec2 delta = velocity * dt;
+    int steps = std::max(1, (int)std::ceil(delta.magnitude() / (radius * 0.5f)));
+    Vec2 step = delta / (float)steps;
+    for (int s = 0; s < steps; s++) {
+        pos += step;
+        resolveCollisions(grid);
     }
-    pos += velocity * dt;
+}
+
+void Player::resolveCollisions(const Grid& grid) {
+    int minX = (int)std::floor(pos.x - radius), maxX = (int)std::floor(pos.x + radius);
+    int minY = (int)std::floor(pos.y - radius), maxY = (int)std::floor(pos.y + radius);
+
+    for (int y = minY; y <= maxY; y++) {
+        for (int x = minX; x <= maxX; x++) {
+            if (grid.inBounds(x, y) && !grid.filled(x, y)) continue;
+
+            Vec2 closest{ std::clamp(pos.x, (float)x, (float)x + 1.0f),
+                          std::clamp(pos.y, (float)y, (float)y + 1.0f) };
+            Vec2 d = pos - closest;
+            float dist2 = d.sqrMagnitude();
+            if (dist2 >= radius * radius || dist2 == 0.0f) continue;
+
+            float dist = std::sqrt(dist2);
+            Vec2 n = d / dist;
+            pos += n * (radius - dist);
+
+            float vn = velocity.dot(n);
+            if (vn < 0.0f) velocity -= n * vn;
+        }
+    }
 }

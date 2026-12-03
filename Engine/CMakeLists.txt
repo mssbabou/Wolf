@@ -10,21 +10,17 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 include(FetchContent)
 
 # Link SDL statically so the build is a single exe (no SDL3.dll)
-find_package(SDL3 CONFIG QUIET COMPONENTS SDL3-static)
-if (NOT SDL3_FOUND)
-    message(STATUS "SDL3 not found on system, fetching it")
-    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
-    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
-    FetchContent_Declare(
-            SDL3
-            GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-            GIT_TAG release-3.4.18
-            GIT_SHALLOW TRUE
-    )
-    FetchContent_MakeAvailable(SDL3)
-endif ()
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+FetchContent_Declare(
+        SDL3
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+        GIT_TAG release-3.4.18
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(SDL3)
 
 # SDL3_image, also static. Formats that need external libs (AVIF/TIFF/WebP/JXL) are off;
 # PNG/JPG go through SDL_image's built-in stb backend, so no libpng/libjpeg needed.
@@ -100,6 +96,7 @@ target_link_libraries(Engine PRIVATE SDL3_image::SDL3_image SDL3::SDL3-static im
 if (APPLE)
     set_target_properties(Engine PROPERTIES
             MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in
             MACOSX_BUNDLE_BUNDLE_NAME Ulvesteen
             MACOSX_BUNDLE_GUI_IDENTIFIER io.github.mssbabou.ulvesteen)
 endif ()

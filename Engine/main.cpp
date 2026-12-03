@@ -1,3 +1,4 @@
+#include <cmath>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -43,6 +44,8 @@ struct Enemy {
     uint8_t health = 5;
     float walkSpeed = 0.7f;
     float targetStopRadius = 1.0f;
+    float viewDistance = 8.0f;
+    bool foundTarget = false;
 };
 
 int main() {
@@ -57,6 +60,21 @@ int main() {
         SDL_Log("Window/renderer failed: %s", SDL_GetError());
         return 1;
     }
+
+    auto fitWindowToPixels = [&] {
+        float density = SDL_GetWindowPixelDensity(window);
+        if (density <= 0.0f) density = 1.0f;
+        int w = (int)std::lround(screenWidth / density);
+        int h = (int)std::lround(screenHeight / density);
+        int cw, ch;
+        SDL_GetWindowSize(window, &cw, &ch);
+        if (cw != w || ch != h) {
+            SDL_SetWindowSize(window, w, h);
+            SDL_SyncWindow(window);
+        }
+    };
+    fitWindowToPixels();
+    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 
     SDL_Texture* pixelBufferTex = SDL_CreateTexture(sdlRenderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, screenWidth, screenHeight);
     SDL_SetTextureScaleMode(pixelBufferTex, SDL_SCALEMODE_NEAREST);
@@ -111,6 +129,8 @@ int main() {
             ImGui_ImplSDL3_ProcessEvent(&event);
             if (event.type == SDL_EVENT_QUIT)
                 running = false;
+            if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
+                fitWindowToPixels();
         }
         input.update();
 
@@ -118,10 +138,15 @@ int main() {
 
         // Simple enemy logic
         Billboard& billboard = billboards[enemy.billboardIndex];
-        Vec2 moveVec{ player.pos.x - billboard.pos.x, player.pos.y - billboard.pos.y };
+        Vec2 vectorToPlayer{ player.pos.x - billboard.pos.x, player.pos.y - billboard.pos.y };
+        if (vectorToPlayer.sqrMagnitude() < enemy.viewDistance * enemy.viewDistance)
+            enemy.foundTarget = true;
 
-        if (moveVec.sqrMagnitude() > enemy.targetStopRadius * enemy.targetStopRadius) {
-            billboard.pos += moveVec.normalized() * enemy.walkSpeed * dt;
+        if (enemy.foundTarget) {
+            if (vectorToPlayer.sqrMagnitude() > enemy.targetStopRadius * enemy.targetStopRadius) {
+                billboard.pos += vectorToPlayer.normalized() * enemy.walkSpeed * dt;
+            }
+
         }
 
         ImGui_ImplSDLRenderer3_NewFrame();
@@ -142,7 +167,6 @@ int main() {
         ImGui::End();
 
         ImGui::Render();
-        SDL_SetRenderScale(sdlRenderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         SDL_SetRenderDrawColor(sdlRenderer, 30, 30, 36, 255);
         SDL_RenderClear(sdlRenderer);
 
@@ -158,7 +182,9 @@ int main() {
         crosshairRect.y = screenHeight / 2 - crosshairTexH / 2;
         SDL_RenderTexture(sdlRenderer, crosshairTexture, NULL, &crosshairRect);
 
+        SDL_SetRenderScale(sdlRenderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), sdlRenderer);
+        SDL_SetRenderScale(sdlRenderer, 1.0f, 1.0f);
         SDL_RenderPresent(sdlRenderer);
     }
 

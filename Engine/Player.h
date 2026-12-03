@@ -9,9 +9,10 @@ struct Player {
     Vec2 velocity;
     float rotation = 0.0f;
     float turnSpeedDeg = 100.0f;
-    float radius = 0.2f;
+    float radius = 0.3f;
 
     Vec2 dir() const { return Vec2::fromAngle(degToRad(rotation)); }
 
     void update(const Input& input, const Grid& grid, float dt);
+    void resolveCollisions(const Grid& grid);
 };
