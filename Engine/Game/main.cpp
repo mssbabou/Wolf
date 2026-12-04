@@ -18,6 +18,11 @@ int main() {
     Level level = makeTestLevel();
     Input input;
     Renderer renderer;
+    renderer.apply(level.view);
+
+    int framesCounted = 0;
+    float fpsTimer = 0.0f;
+    char fpsText[32] = "";
 
     bool running = true;
     Uint64 last = SDL_GetTicksNS();
@@ -38,6 +43,17 @@ int main() {
 
         renderer.render(level.player, level.grid, level.billboards, level.textures, level.sprites);
         gameWindow.drawWorld(renderer.pixels());
+
+        framesCounted++;
+        fpsTimer += dt;
+        if (fpsTimer >= 0.5f) {
+            SDL_snprintf(fpsText, sizeof(fpsText), "%.1f FPS", framesCounted / fpsTimer);
+            framesCounted = 0;
+            fpsTimer = 0.0f;
+        }
+        SDL_SetRenderDrawColor(gameWindow.renderer, 255, 255, 255, 255);
+        SDL_RenderDebugText(gameWindow.renderer, 8.0f, 8.0f, fpsText);
+
         gameWindow.present();
     }
 

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "Billboard.h"
@@ -17,7 +18,17 @@ struct Enemy {
     bool foundTarget = false;
 };
 
+struct ViewSettings {
+    float fogDensity = 0.3f;
+    float fogColor[3] = { 0.0f, 0.0f, 0.0f };
+    float horizontalFOV = 80.0f;
+};
+
 struct Level {
+    std::string name;
+    int playerEndX = 0, playerEndY = 0;
+    ViewSettings view;
+
     Grid grid{ 0, 0 };
     TextureArray textures;
     std::vector<Texture> sprites;
@@ -26,6 +37,9 @@ struct Level {
     Player player;
 
     void update(const Input& input, float dt);
+
+    int addEnemy(Vec2 pos, int sprite, float width = 0.3f);
+    void removeEnemy(int index);
 };
 
 Level makeTestLevel();

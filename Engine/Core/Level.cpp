@@ -22,6 +22,7 @@ static Grid makeTestGrid() {
 
 Level makeTestLevel() {
     Level level;
+    level.name = "Test Level";
     level.grid = makeTestGrid();
 
     level.textures.push_back(*Texture::load("basalt.jpg", TextureKind::Tile));
@@ -41,6 +42,23 @@ Level makeTestLevel() {
 
     level.player.pos = Vec2(8.8f, 10.8f);
     return level;
+}
+
+int Level::addEnemy(Vec2 pos, int sprite, float width) {
+    billboards.push_back({ pos, width, sprite });
+    Enemy enemy;
+    enemy.billboardIndex = static_cast<uint32_t>(billboards.size() - 1);
+    enemies.push_back(enemy);
+    return static_cast<int>(enemies.size() - 1);
+}
+
+void Level::removeEnemy(int index) {
+    uint32_t billboard = enemies[index].billboardIndex;
+    enemies.erase(enemies.begin() + index);
+    billboards.erase(billboards.begin() + billboard);
+    for (Enemy& enemy : enemies)
+        if (enemy.billboardIndex > billboard)
+            enemy.billboardIndex--;
 }
 
 void Level::update(const Input& input, float dt) {

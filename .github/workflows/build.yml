@@ -18,18 +18,21 @@ jobs:
         run: cmake -S Engine -B Engine/build -A x64 -DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON
 
       - name: Build
-        run: cmake --build Engine/build --config Release --target Game --parallel
+        run: cmake --build Engine/build --config Release --target Game Editor --parallel
 
       - name: Package
         shell: bash
         run: |
           mkdir dist
           cp Engine/build/Release/Game.exe dist/Ulvesteen.exe
+          cp Engine/build/Release/Editor.exe dist/UlvesteenEditor.exe
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/Ulvesteen.exe
+          path: |
+            dist/Ulvesteen.exe
+            dist/UlvesteenEditor.exe
 
   macos:
     runs-on: macos-latest
@@ -46,20 +49,26 @@ jobs:
           -DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON
 
       - name: Build
-        run: cmake --build Engine/build --target Game --parallel
+        run: cmake --build Engine/build --target Game Editor --parallel
 
       # A .app is a folder, so it has to ship zipped. ditto keeps the bundle intact.
       - name: Package
         run: |
           mkdir dist
           mv Engine/build/Game.app dist/Ulvesteen.app
+          mv Engine/build/Editor.app dist/UlvesteenEditor.app
           codesign --force --deep --sign - dist/Ulvesteen.app
-          cd dist && ditto -c -k --keepParent Ulvesteen.app Ulvesteen-macOS.zip
+          codesign --force --deep --sign - dist/UlvesteenEditor.app
+          cd dist
+          ditto -c -k --keepParent Ulvesteen.app Ulvesteen-macOS.zip
+          ditto -c -k --keepParent UlvesteenEditor.app UlvesteenEditor-macOS.zip
 
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/Ulvesteen-macOS.zip
+          path: |
+            dist/Ulvesteen-macOS.zip
+            dist/UlvesteenEditor-macOS.zip
 
   release:
     needs: [windows, macos]

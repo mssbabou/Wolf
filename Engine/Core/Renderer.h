@@ -6,6 +6,7 @@
 
 #include "Billboard.h"
 #include "Grid.h"
+#include "Level.h"
 #include "MathUtils.h"
 #include "Player.h"
 #include "Texture.h"
@@ -20,6 +21,13 @@ public:
     float fogColor[3] = { 0.0f, 0.0f, 0.0f };
 
     Renderer();
+
+    void apply(const ViewSettings& settings) {
+        horizontalFOV = settings.horizontalFOV;
+        fogDensity = settings.fogDensity;
+        for (int i = 0; i < 3; i++) fogColor[i] = settings.fogColor[i];
+        bakeShading();
+    }
 
     void bakeShading();
     void render(const Player& player, const Grid& grid, const std::vector<Billboard>& billboards,

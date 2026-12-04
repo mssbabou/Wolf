@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -16,6 +17,8 @@ namespace Tile {
     constexpr uint8_t texIndex(uint8_t t) { return t & TexMask; }
 }
 
+constexpr int MaxGridSize = 1024;
+
 struct Grid {
     int width = 0, height = 0;
     std::vector<uint8_t> tiles;
@@ -31,6 +34,14 @@ struct Grid {
 
     bool    filled(int x, int y) const { return Tile::isWall(at(x, y)); }
     uint8_t tex(int x, int y)    const { return Tile::texIndex(at(x, y)); }
+
+    void resize(int w, int h) {
+        Grid resized(w, h);
+        for (int y = 0; y < std::min(h, height); y++)
+            for (int x = 0; x < std::min(w, width); x++)
+                resized.at(x, y) = at(x, y);
+        *this = std::move(resized);
+    }
 
     void removeTexture(uint8_t index) {
         for (uint8_t& t : tiles) {
