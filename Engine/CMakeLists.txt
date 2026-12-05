@@ -103,7 +103,7 @@ target_link_libraries(Core PUBLIC SDL3_image::SDL3_image SDL3::SDL3-static)
 glob_sources(GAME_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Game)
 add_executable(Game ${GAME_SOURCES})
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/Game FILES ${GAME_SOURCES})
-target_link_libraries(Game PRIVATE Core)
+target_link_libraries(Game PRIVATE Core imgui)
 
 # ---------- Editor ----------
 glob_sources(EDITOR_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Editor)

@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cstdint>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -9,38 +8,15 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
-#include <imgui_internal.h>  // DockBuilder API
+#include <imgui_internal.h>
 #include <misc/cpp/imgui_stdlib.h>
 
 #include "EditorState.h"
 #include "GridView.h"
 #include "Level.h"
 #include "MapFile.h"
+#include "PathQueue.h"
 #include "Texture.h"
-
-// SDL file dialogs call back on another thread
-struct PathQueue {
-    std::mutex mutex;
-    std::vector<std::string> paths;
-
-    std::vector<std::string> take() {
-        std::lock_guard<std::mutex> lock(mutex);
-        std::vector<std::string> out;
-        out.swap(paths);
-        return out;
-    }
-};
-
-static void SDLCALL onFilesChosen(void* userdata, const char* const* filelist, int) {
-    if (!filelist) {
-        SDL_Log("File dialog failed: %s", SDL_GetError());
-        return;
-    }
-    auto* queue = static_cast<PathQueue*>(userdata);
-    std::lock_guard<std::mutex> lock(queue->mutex);
-    for (; *filelist; ++filelist)
-        queue->paths.emplace_back(*filelist);
-}
 
 static void buildDefaultLayout(ImGuiID dockspaceId) {
     ImGui::DockBuilderRemoveNode(dockspaceId);
@@ -180,10 +156,10 @@ int main() {
         }
     };
     auto showSaveDialog = [&] {
-        SDL_ShowSaveFileDialog(onFilesChosen, &saveQueue, window, mapFilters, 1, mapPath.empty() ? nullptr : mapPath.c_str());
+        SDL_ShowSaveFileDialog(PathQueue::onFilesChosen, &saveQueue, window, mapFilters, 1, mapPath.empty() ? nullptr : mapPath.c_str());
     };
     auto showOpenDialog = [&] {
-        SDL_ShowOpenFileDialog(onFilesChosen, &openQueue, window, mapFilters, 1, nullptr, false);
+        SDL_ShowOpenFileDialog(PathQueue::onFilesChosen, &openQueue, window, mapFilters, 1, nullptr, false);
     };
     auto save = [&] {
         if (mapPath.empty()) showSaveDialog();
@@ -354,7 +330,7 @@ int main() {
             ImGui::BeginDisabled(level.textures.size() >= MaxTextures);
             if (ImGui::Button("Add texture...")) {
                 static const SDL_DialogFileFilter filters[] = { { "Images", "png;jpg;jpeg" } };
-                SDL_ShowOpenFileDialog(onFilesChosen, &importQueue, window, filters, 1, nullptr, true);
+                SDL_ShowOpenFileDialog(PathQueue::onFilesChosen, &importQueue, window, filters, 1, nullptr, true);
             }
             ImGui::EndDisabled();
             if (!importError.empty())

@@ -247,20 +247,32 @@ bool saveMap(const char* path, const Level& level) {
     return true;
 }
 
+static std::optional<Level> loadMapFrom(SDL_IOStream* io, const char* what) {
+    Reader r{ io };
+    Level level;
+    const char* error = readMap(r, level);
+    SDL_CloseIO(io);
+    if (error) {
+        SDL_Log("Failed to load map '%s': %s", what, error);
+        return std::nullopt;
+    }
+    return level;
+}
+
 std::optional<Level> loadMap(const char* path) {
     SDL_IOStream* io = SDL_IOFromFile(path, "rb");
     if (!io) {
         SDL_Log("Failed to open map '%s': %s", path, SDL_GetError());
         return std::nullopt;
     }
+    return loadMapFrom(io, path);
+}
 
-    Reader r{ io };
-    Level level;
-    const char* error = readMap(r, level);
-    SDL_CloseIO(io);
-    if (error) {
-        SDL_Log("Failed to load map '%s': %s", path, error);
+std::optional<Level> loadMapFromMemory(const void* data, size_t size) {
+    SDL_IOStream* io = SDL_IOFromConstMem(data, size);
+    if (!io) {
+        SDL_Log("Failed to open map from memory: %s", SDL_GetError());
         return std::nullopt;
     }
-    return level;
+    return loadMapFrom(io, "<memory>");
 }
