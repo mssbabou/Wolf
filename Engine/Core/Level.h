@@ -15,7 +15,12 @@ struct Enemy {
     float walkSpeed = 0.7f;
     float targetStopRadius = 1.0f;
     float viewDistance = 8.0f;
+    uint8_t damage = 10;
+
     bool foundTarget = false;
+    std::vector<Vec2> path;
+    float repathTimer = 0.0f;
+    float attackTimer = 0.0f;
 };
 
 struct ViewSettings {
@@ -35,11 +40,20 @@ struct Level {
     std::vector<Billboard> billboards;
     std::vector<Enemy> enemies;
     Player player;
+    bool won = false;
+
+    bool dead() const { return player.health <= 0; }
+    bool exitOpen() const { return enemies.empty(); }
+    bool over() const { return won || dead(); }
 
     void update(const Input& input, float dt);
 
     int addEnemy(Vec2 pos, int sprite, float width = 0.3f);
     void removeEnemy(int index);
+
+private:
+    void shoot();
+    void updateEnemies(float dt);
 };
 
 Level makeTestLevel();

@@ -1,5 +1,3 @@
-# Compiles asset files into a generated .cpp so the exe/.app ships as a single file.
-# Look them up at runtime with findAsset("name.png") from Assets.h.
 function(embed_assets out_file)
     set(arrays "")
     set(entries "")

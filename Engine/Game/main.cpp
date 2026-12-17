@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -9,11 +10,14 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include "GameWindow.h"
+#include "Http.h"
+#include "Hud.h"
 #include "Input.h"
 #include "Level.h"
 #include "MapFile.h"
 #include "PathQueue.h"
 #include "Renderer.h"
+#include "UrlProtocol.h"
 
 enum class Screen { Menu, Playing };
 
@@ -30,6 +34,38 @@ static std::string stem(const std::string& path) {
     std::string name = fileName(path);
     size_t dot = name.find_last_of('.');
     return dot == std::string::npos ? name : name.substr(0, dot);
+}
+
+static std::string mapLinkToDownloadUrl(const std::string& link) {
+    const std::string scheme = "gmap://";
+    if (!link.starts_with(scheme)) return {};
+    std::string rest = link.substr(scheme.size());
+    while (!rest.empty() && rest.back() == '/') rest.pop_back();
+
+    size_t slash = rest.find("/maps/");
+    if (slash == std::string::npos || slash == 0) return {};
+    std::string host = rest.substr(0, slash);
+    std::string id = rest.substr(slash + 6);
+    if (id.empty() || !std::all_of(id.begin(), id.end(), [](char c) { return c >= '0' && c <= '9'; }))
+        return {};
+    return "http://" + host + "/api/maps/" + id + "/file";
+}
+
+static std::string safeFileName(const std::string& name) {
+    std::string out;
+    for (unsigned char c : name)
+        out += (c < 32 || std::string_view("<>:\"/\\|?*").find(c) != std::string_view::npos) ? '_' : char(c);
+    while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
+    return out.empty() ? "map" : out;
+}
+
+static bool sameFileContents(const std::string& path, const std::vector<uint8_t>& data) {
+    size_t size = 0;
+    void* existing = SDL_LoadFile(path.c_str(), &size);
+    if (!existing) return false;
+    bool same = size == data.size() && SDL_memcmp(existing, data.data(), size) == 0;
+    SDL_free(existing);
+    return same;
 }
 
 static std::string findMapsDir() {
@@ -83,6 +119,7 @@ int main(int argc, char** argv) {
 
     Screen screen = Screen::Menu;
     Level level;
+    Level startLevel;
     Input input;
     Renderer renderer;
 
@@ -92,7 +129,8 @@ int main(int argc, char** argv) {
     std::string status;
 
     auto play = [&](Level loaded) {
-        level = std::move(loaded);
+        startLevel = std::move(loaded);
+        level = startLevel;
         renderer.apply(level.view);
         screen = Screen::Playing;
         status.clear();
@@ -121,8 +159,45 @@ int main(int argc, char** argv) {
         status = "Imported " + stem(path);
     };
 
-    if (argc > 1)
-        playFile(argv[1]);
+    auto openMapLink = [&](const std::string& link) {
+        std::string url = mapLinkToDownloadUrl(link);
+        if (url.empty()) {
+            status = "Not a map link: " + link;
+            return;
+        }
+        HttpResponse response = httpRequest("GET", url);
+        if (!response.error.empty()) {
+            status = "Could not download map: " + response.error;
+            return;
+        }
+        if (response.status != 200) {
+            status = "Could not download map (server answered " + std::to_string(response.status) + ")";
+            return;
+        }
+        auto loaded = loadMapFromMemory(response.body.data(), response.body.size());
+        if (!loaded) {
+            status = "The downloaded map is not valid";
+            return;
+        }
+
+        if (!mapsDir.empty()) {
+            std::string base = mapsDir + safeFileName(loaded->name);
+            std::string dest = base + ".gmap";
+            for (int n = 2; SDL_GetPathInfo(dest.c_str(), nullptr) && !sameFileContents(dest, response.body); n++)
+                dest = base + " (" + std::to_string(n) + ").gmap";
+            if (SDL_SaveFile(dest.c_str(), response.body.data(), response.body.size()))
+                maps = listMaps(mapsDir);
+        }
+        play(std::move(*loaded));
+    };
+
+    registerUrlProtocol();
+
+    if (argc > 1) {
+        std::string arg = argv[1];
+        if (arg.starts_with("gmap://")) openMapLink(arg);
+        else playFile(arg);
+    }
 
     static const SDL_DialogFileFilter mapFilters[] = { { "Map", "gmap" } };
 
@@ -158,10 +233,14 @@ int main(int argc, char** argv) {
                 continue;
             }
 
+            if (level.over() && input.pressed(SDL_SCANCODE_R))
+                level = startLevel;
             level.update(input, dt);
 
-            renderer.render(level.player, level.grid, level.billboards, level.textures, level.sprites);
+            renderer.render(level.player, level.grid, level.billboards, level.textures, level.sprites,
+                            level.exitOpen() ? level.playerEndX : -1, level.exitOpen() ? level.playerEndY : -1);
             gameWindow.drawWorld(renderer.pixels());
+            drawHud(gameWindow.renderer, level);
 
             framesCounted++;
             fpsTimer += dt;
@@ -183,6 +262,7 @@ int main(int argc, char** argv) {
             ImGui::Begin("Ulvesteen", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
 
             const ImVec2 fullWidth(-FLT_MIN, 0.0f);
+            ImGui::TextDisabled("WASD move, arrows turn, Space shoot");
             ImGui::SeparatorText("Built-in");
             if (ImGui::Button("Test Level", fullWidth))
                 play(makeTestLevel());

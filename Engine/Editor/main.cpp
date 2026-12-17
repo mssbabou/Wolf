@@ -13,6 +13,7 @@
 
 #include "EditorState.h"
 #include "GridView.h"
+#include "Http.h"
 #include "Level.h"
 #include "MapFile.h"
 #include "PathQueue.h"
@@ -133,6 +134,22 @@ int main() {
     std::string mapStatus;
     int resizeInput[2] = { level.grid.width, level.grid.height };
     int newMapInput[2] = { 16, 16 };
+
+    std::string serverUrl = "https://wolf.blackmesa.dk";
+    std::string author;
+    std::string uploadStatus;
+    auto upload = [&] {
+        std::string url = serverUrl;
+        while (!url.empty() && url.back() == '/') url.pop_back();
+        url += "/api/maps?author=" + urlEncode(author);
+        HttpResponse response = httpRequest("POST", url, serializeMap(level), "application/octet-stream");
+        if (!response.error.empty())
+            uploadStatus = "Upload failed: " + response.error;
+        else if (response.status != 201)
+            uploadStatus = "Upload failed (" + std::to_string(response.status) + "): " + response.bodyText().substr(0, 200);
+        else
+            uploadStatus = "Uploaded \"" + level.name + "\" to the website";
+    };
 
     auto onLevelReplaced = [&] {
         rebuildPreviews();
@@ -271,6 +288,16 @@ int main() {
             level.playerEndY = end[1];
         }
         clampPlayerToGrid(level);
+
+        ImGui::SeparatorText("Website");
+        ImGui::InputText("Server", &serverUrl);
+        ImGui::InputTextWithHint("Author", "Your name", &author);
+        ImGui::BeginDisabled(author.empty());
+        if (ImGui::Button("Upload map"))
+            upload();
+        ImGui::EndDisabled();
+        if (!uploadStatus.empty())
+            ImGui::TextWrapped("%s", uploadStatus.c_str());
         ImGui::End();
 
         if (openNewMapPopup) {
@@ -369,9 +396,11 @@ int main() {
             ImGui::SeparatorText("Behaviour");
             const uint8_t minHealth = 1, maxHealth = 255;
             ImGui::DragScalar("Health", ImGuiDataType_U8, &enemy.health, 0.2f, &minHealth, &maxHealth);
+            const uint8_t minDamage = 0, maxDamage = 100;
+            ImGui::DragScalar("Damage", ImGuiDataType_U8, &enemy.damage, 0.2f, &minDamage, &maxDamage);
             ImGui::DragFloat("Walk speed", &enemy.walkSpeed, 0.01f, 0.0f, 10.0f, "%.2f");
             ImGui::DragFloat("View distance", &enemy.viewDistance, 0.05f, 0.0f, 64.0f, "%.1f");
-            ImGui::DragFloat("Stop radius", &enemy.targetStopRadius, 0.01f, 0.0f, 16.0f, "%.2f");
+            ImGui::DragFloat("Attack range", &enemy.targetStopRadius, 0.01f, 0.0f, 16.0f, "%.2f");
 
             ImGui::Spacing();
             if (ImGui::Button("Delete enemy")) {

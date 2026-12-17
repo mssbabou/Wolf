@@ -4,6 +4,7 @@
 #include <bit>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_filesystem.h>
@@ -13,20 +14,22 @@
 namespace {
 
 constexpr char Magic[4] = { 'G', 'M', 'A', 'P' };
-constexpr uint32_t FormatVersion = 1;
+constexpr uint32_t FormatVersion = 2;
 
 constexpr uint32_t MaxNameLength = 256;
 constexpr uint32_t MaxSprites = 256;
 constexpr uint32_t MaxBillboards = 4096;
 
 struct Writer {
-    SDL_IOStream* io;
-    bool ok = true;
+    std::vector<uint8_t>& out;
 
-    void bytes(const void* data, size_t n) { if (ok && n > 0) ok = SDL_WriteIO(io, data, n) == n; }
-    void u8(uint8_t v)   { if (ok) ok = SDL_WriteU8(io, v); }
-    void u32(uint32_t v) { if (ok) ok = SDL_WriteU32LE(io, v); }
-    void s32(int32_t v)  { if (ok) ok = SDL_WriteS32LE(io, v); }
+    void bytes(const void* data, size_t n) {
+        const auto* p = static_cast<const uint8_t*>(data);
+        out.insert(out.end(), p, p + n);
+    }
+    void u8(uint8_t v)   { out.push_back(v); }
+    void u32(uint32_t v) { for (int i = 0; i < 4; i++) out.push_back(static_cast<uint8_t>(v >> (8 * i))); }
+    void s32(int32_t v)  { u32(static_cast<uint32_t>(v)); }
     void f32(float v)    { u32(std::bit_cast<uint32_t>(v)); }
 };
 
@@ -91,7 +94,7 @@ const char* readMap(Reader& r, Level& level) {
 
     uint32_t version = r.u32();
     if (!r.ok) return truncated;
-    if (version != FormatVersion) return "unsupported format version";
+    if (version < 1 || version > FormatVersion) return "unsupported format version";
 
     uint32_t nameLength = r.u32();
     if (!r.ok) return truncated;
@@ -154,6 +157,7 @@ const char* readMap(Reader& r, Level& level) {
         e.walkSpeed = r.f32();
         e.targetStopRadius = r.f32();
         e.viewDistance = r.f32();
+        if (version >= 2) e.damage = r.u8();
         if (!r.ok) return truncated;
         if (e.billboardIndex >= billboardCount) return "enemy uses a missing billboard";
         level.enemies.push_back(e);
@@ -165,10 +169,8 @@ const char* readMap(Reader& r, Level& level) {
     level.view.fogColor[2] = r.f32();
     level.view.horizontalFOV = r.f32();
     if (!r.ok) return truncated;
-    // Written this way so NaN is rejected too
     if (!(level.view.horizontalFOV > 0.0f && level.view.horizontalFOV < 180.0f)) return "bad field of view";
 
-    // The renderer indexes textures[tile] without checking, so every tile must point at a real texture
     for (uint8_t tile : level.grid.tiles)
         if (Tile::texIndex(tile) >= textureCount)
             return "grid uses a missing tile texture";
@@ -178,15 +180,9 @@ const char* readMap(Reader& r, Level& level) {
 
 }
 
-bool saveMap(const char* path, const Level& level) {
-    std::string tmpPath = std::string(path) + ".tmp";
-    SDL_IOStream* io = SDL_IOFromFile(tmpPath.c_str(), "wb");
-    if (!io) {
-        SDL_Log("Failed to save map '%s': %s", path, SDL_GetError());
-        return false;
-    }
-
-    Writer w{ io };
+std::vector<uint8_t> serializeMap(const Level& level) {
+    std::vector<uint8_t> out;
+    Writer w{ out };
     w.bytes(Magic, sizeof(Magic));
     w.u32(FormatVersion);
 
@@ -225,6 +221,7 @@ bool saveMap(const char* path, const Level& level) {
         w.f32(e.walkSpeed);
         w.f32(e.targetStopRadius);
         w.f32(e.viewDistance);
+        w.u8(e.damage);
     }
 
     w.f32(level.view.fogDensity);
@@ -232,9 +229,13 @@ bool saveMap(const char* path, const Level& level) {
     w.f32(level.view.fogColor[1]);
     w.f32(level.view.fogColor[2]);
     w.f32(level.view.horizontalFOV);
+    return out;
+}
 
-    bool closed = SDL_CloseIO(io);
-    if (!w.ok || !closed) {
+bool saveMap(const char* path, const Level& level) {
+    std::vector<uint8_t> data = serializeMap(level);
+    std::string tmpPath = std::string(path) + ".tmp";
+    if (!SDL_SaveFile(tmpPath.c_str(), data.data(), data.size())) {
         SDL_Log("Failed to write map '%s': %s", path, SDL_GetError());
         SDL_RemovePath(tmpPath.c_str());
         return false;

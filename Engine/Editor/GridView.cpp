@@ -187,7 +187,6 @@ void GridView::draw(EditorState& state) {
     int x1 = std::min(grid.width, (int)std::ceil((canvasEnd.x - origin.x) / zoom));
     int y1 = std::min(grid.height, (int)std::ceil((canvasEnd.y - origin.y) / zoom));
 
-    // One pass per texture, so ImGui batches each texture into a single draw call
     for (int t = 0; t < (int)level.textures.size(); t++) {
         SDL_Texture* preview = t < (int)state.texturePreviews.size() ? state.texturePreviews[t] : nullptr;
         for (int y = y0; y < y1; y++) {

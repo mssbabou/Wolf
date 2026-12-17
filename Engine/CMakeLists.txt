@@ -4,12 +4,10 @@ project(Engine)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Static MSVC runtime: the exe doesn't need the VC++ redistributable installed
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
 
-# Link SDL statically so the build is a single exe (no SDL3.dll)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -22,8 +20,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SDL3)
 
-# SDL3_image, also static. Formats that need external libs (AVIF/TIFF/WebP/JXL) are off;
-# PNG/JPG go through SDL_image's built-in stb backend, so no libpng/libjpeg needed.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(SDLIMAGE_VENDORED OFF CACHE BOOL "" FORCE)
 set(SDLIMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
@@ -66,7 +62,6 @@ target_include_directories(imgui PUBLIC
 )
 target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
 
-# stb_image (header-only PNG/JPG loader), pinned to a commit since stb has no release tags
 FetchContent_Declare(
         stb
         URL https://github.com/nothings/stb/archive/6b5799bae8a1fe3792691ef4b72ae26434c3e799.tar.gz
@@ -74,7 +69,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(stb)
 
-# Pick up every source file in a folder automatically (re-checked on every build)
 function(glob_sources out_var dir)
     file(GLOB_RECURSE sources CONFIGURE_DEPENDS
             ${dir}/*.cpp
@@ -86,7 +80,6 @@ endfunction()
 # ---------- Core (shared by Game and Editor) ----------
 glob_sources(CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Core)
 
-# Images get compiled into the binary, so there are no loose files to ship next to it
 include(cmake/EmbedAssets.cmake)
 file(GLOB ENGINE_ASSETS CONFIGURE_DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/*.png
@@ -98,6 +91,9 @@ target_include_directories(Core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Core)
 target_include_directories(Core PRIVATE ${stb_SOURCE_DIR})
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/Core FILES ${CORE_SOURCES})
 target_link_libraries(Core PUBLIC SDL3_image::SDL3_image SDL3::SDL3-static)
+if (WIN32)
+    target_link_libraries(Core PUBLIC winhttp)
+endif ()
 
 # ---------- Game ----------
 glob_sources(GAME_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Game)
@@ -126,6 +122,5 @@ endif ()
 
 if (WIN32)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT Game)
-    # Run from the source folder in VS so relative paths resolve next to the assets
     set_property(TARGET Game Editor PROPERTY VS_DEBUGGER_WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif ()

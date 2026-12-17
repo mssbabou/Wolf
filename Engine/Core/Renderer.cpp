@@ -33,7 +33,7 @@ void Renderer::bakeShading() {
 }
 
 void Renderer::render(const Player& player, const Grid& grid, const std::vector<Billboard>& billboards,
-                      const TextureArray& textures, const std::vector<Texture>& sprites) {
+                      const TextureArray& textures, const std::vector<Texture>& sprites, int exitX, int exitY) {
     View view;
     view.pos = player.pos;
     view.rotation = player.rotation;
@@ -44,12 +44,12 @@ void Renderer::render(const Player& player, const Grid& grid, const std::vector<
 
     std::memcpy(pixelBuffer.data(), ceilingBuffer.data(), ceilingBuffer.size() * sizeof(uint32_t));
 
-    drawFloor(view, grid, textures);
+    drawFloor(view, grid, textures, exitX, exitY);
     drawWalls(view, grid, textures);
     drawBillboards(view, billboards, sprites);
 }
 
-void Renderer::drawFloor(const View& view, const Grid& grid, const TextureArray& textures) {
+void Renderer::drawFloor(const View& view, const Grid& grid, const TextureArray& textures, int exitX, int exitY) {
     Vec2 rayLeft = view.forward - view.right * view.halfFovTan;
 
     for (int y = horizonRow; y < screenHeight; y++) {
@@ -62,7 +62,13 @@ void Renderer::drawFloor(const View& view, const Grid& grid, const TextureArray&
         for (int c = 0; c < screenWidth; c++) {
             int cx = (int)std::floor(world.x), cy = (int)std::floor(world.y);
             const Texture& floorTex = textures[grid.inBounds(cx, cy) ? grid.tex(cx, cy) : 0];
-            row[c] = applyFog(floorTex.sample(world.x, world.y), shadeRow[c]).packed();
+            Color col = floorTex.sample(world.x, world.y);
+            if (cx == exitX && cy == exitY) {
+                col = Color{ uint8_t(col.r / 4), uint8_t(std::min(255, 120 + col.g)), uint8_t(col.b / 4) };
+                row[c] = applyFog(col, std::max(shadeRow[c], 0.75f)).packed();
+            } else {
+                row[c] = applyFog(col, shadeRow[c]).packed();
+            }
             world += step;
         }
     }
@@ -136,6 +142,7 @@ void Renderer::drawBillboards(const View& view, const std::vector<Billboard>& bi
                 if (v < 0.0f || v >= 1.0f) continue;
                 Color col = tex.sampleClamped(u, v);
                 if (col.a < 128) continue;
+                if (vb.b->flash > 0.0f) col = Color{ 255, uint8_t(col.g / 3), uint8_t(col.b / 3), col.a };
                 pixelBuffer[y * screenWidth + c] = applyFog(col, shade).packed();
             }
         }

@@ -39,7 +39,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Universal binary: runs natively on both Apple Silicon and Intel Macs
       - name: Configure
         run: >
           cmake -S Engine -B Engine/build
@@ -51,7 +50,6 @@ jobs:
       - name: Build
         run: cmake --build Engine/build --target Game Editor --parallel
 
-      # A .app is a folder, so it has to ship zipped. ditto keeps the bundle intact.
       - name: Package
         run: |
           mkdir dist

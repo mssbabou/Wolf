@@ -31,7 +31,7 @@ public:
 
     void bakeShading();
     void render(const Player& player, const Grid& grid, const std::vector<Billboard>& billboards,
-                const TextureArray& textures, const std::vector<Texture>& sprites);
+                const TextureArray& textures, const std::vector<Texture>& sprites, int exitX = -1, int exitY = -1);
 
     const uint32_t* pixels() const { return pixelBuffer.data(); }
 
@@ -56,7 +56,7 @@ private:
         return { mix(c.r, fogColor[0]), mix(c.g, fogColor[1]), mix(c.b, fogColor[2]), c.a };
     }
 
-    void drawFloor(const View& view, const Grid& grid, const TextureArray& textures);
+    void drawFloor(const View& view, const Grid& grid, const TextureArray& textures, int exitX, int exitY);
     void drawWalls(const View& view, const Grid& grid, const TextureArray& textures);
     void drawBillboards(const View& view, const std::vector<Billboard>& billboards, const std::vector<Texture>& sprites);
 
