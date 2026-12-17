@@ -30,7 +30,7 @@ void centredText(SDL_Renderer* r, float y, float scale, const std::string& s, SD
 }
 
 void drawGun(SDL_Renderer* r, const Player& player) {
-    float cx = screenWidth / 2.0f + 90.0f;
+    float cx = screenWidth / 2.0f;
     float top = screenHeight - 190.0f;
 
     if (player.gunKick > 0.06f) {
